@@ -1,0 +1,54 @@
+{
+  "name": "dsh-readiness-kit",
+  "version": "0.1.0",
+  "description": "Read-only readiness and release audit toolkit for DeepSeek Harness plugin portfolios: portfolio audit, preflight, npm sync, manifest fixes and OIDC template rollout.",
+  "type": "module",
+  "main": "./src/cli.mjs",
+  "bin": {
+    "dsh-readiness-kit": "./bin/dsh-readiness-kit.mjs"
+  },
+  "exports": {
+    ".": "./src/cli.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "README.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24.9.0 <25"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "audit",
+    "readiness",
+    "release",
+    "devtools",
+    "cli",
+    "npm-sync"
+  ],
+  "author": "PerryLink",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PerryLink/dsh-readiness-kit.git"
+  },
+  "homepage": "https://github.com/PerryLink/dsh-readiness-kit#readme",
+  "bugs": {
+    "url": "https://github.com/PerryLink/dsh-readiness-kit/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --test tests/*.test.mjs"
+  }
+}

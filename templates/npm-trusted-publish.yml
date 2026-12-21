@@ -1,0 +1,155 @@
+# IMPORTANT: Keep this workflow standalone.
+# Do NOT invoke it via `workflow_call`: npm Trusted Publishing validates the
+# *caller* workflow filename instead of the callee filename (and both parent and
+# child workflows must declare `id-token: write`), which easily causes OIDC
+# mismatch errors (E404). Each npm package may register up to 10 trusted
+# publishers simultaneously if multiple independent workflows must publish.
+#
+# First-publish window: after adding a Trusted Publisher binding in npmjs.com
+# package settings, the first publish MUST succeed within 2 days or the binding
+# expires and must be deleted and recreated.
+#
+# Post-verification hardening: in npmjs.com -> Package Settings -> Publishing
+# access, select "Require two-factor authentication and disallow tokens".
+
+name: npm Trusted Publish (OIDC)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Exact git tag (e.g., v1.2.3) matching HEAD and package.json version"
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: npm-trusted-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and Publish via OIDC
+    runs-on: ubuntu-latest # Self-hosted runners are not supported by npm Trusted Publishing.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false # Required recommendation for reproducible release builds.
+
+      - name: Verify npm CLI version for OIDC Trusted Publishing
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process');
+          const ver = execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim();
+          const [maj, min, pat] = ver.split('.').map((n) => Number.parseInt(n, 10));
+          const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
+          console.log(`Detected npm CLI version: ${ver}`);
+          if (!ok) {
+            throw new Error(`npm Trusted Publishing requires npm >= 11.5.1 (found ${ver}).`);
+          }
+          // Note: managing dist-tags via OIDC Trusted Publishing requires
+          // npm >= 11.21.0 (or >= 12.2.0) AND enabling "Allow npm dist-tag" in
+          // the package's Trusted Publisher settings on npmjs.com.
+          EOF
+
+      - name: Strictly verify git tag matches package.json version
+        env:
+          TARGET_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+
+          const rawTag = (process.env.TARGET_TAG || '').trim();
+          if (!rawTag.startsWith('v')) {
+            throw new Error(`Expected release tag starting with "v", got "${rawTag}".`);
+          }
+
+          const headTags = execFileSync('git', ['tag', '--points-at', 'HEAD'], { encoding: 'utf8' })
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          if (!headTags.includes(rawTag)) {
+            throw new Error(`HEAD does not point to tag "${rawTag}". Tags at HEAD: ${headTags.join(', ') || '(none)'}`);
+          }
+
+          const tagVersion = rawTag.slice(1);
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          if (tagVersion !== pkg.version) {
+            throw new Error(`Tag version "${tagVersion}" !== package.json version "${pkg.version}".`);
+          }
+
+          console.log(`Verified strict version match: ${rawTag} === package.json@${pkg.version}`);
+          EOF
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Build package
+        run: npm run build --if-present
+
+      - name: Run tests
+        run: npm test
+
+      - name: Verify tarball cleanliness before publish
+        env:
+          MAX_TARBALL_BYTES: "5242880"
+          MAX_UNPACKED_BYTES: "20971520"
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process');
+
+          const raw = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+          const packInfo = JSON.parse(raw)[0];
+          const forbidden = [
+            /(^|\/)\.tmp(\/|$)/,
+            /(^|\/)_scratch(\/|$)/,
+            /(^|\/)SUMMARY\.md$/i,
+            /(^|\/)RELEASE-HANDOFF\.md$/i,
+            /(^|\/)\.env(\.|$)/i,
+            /(^|\/)\.git(\/|$)/,
+            /\.vsix$/i,
+            /\.(pem|key)$/i,
+          ];
+
+          for (const f of packInfo.files || []) {
+            const rel = String(f.path || '').replaceAll('\\', '/');
+            if (forbidden.some((re) => re.test(rel))) {
+              throw new Error(`Refusing to publish forbidden file: ${rel}`);
+            }
+          }
+          if (packInfo.size > Number(process.env.MAX_TARBALL_BYTES)) {
+            throw new Error(`Tarball too large: ${packInfo.size} bytes.`);
+          }
+          if (packInfo.unpackedSize > Number(process.env.MAX_UNPACKED_BYTES)) {
+            throw new Error(`Unpacked size too large: ${packInfo.unpackedSize} bytes.`);
+          }
+          console.log(`Tarball hygiene passed: ${packInfo.name}@${packInfo.version} (${packInfo.size}B).`);
+          EOF
+
+      - name: Publish to npm via OIDC (no NODE_AUTH_TOKEN)
+        # Do NOT set NODE_AUTH_TOKEN here; npm CLI exchanges the GitHub OIDC token automatically.
+        # For public repositories, provenance is generated automatically.
+        # Optional human-in-the-loop staged release: replace `npm publish` with
+        # `npm stage publish` and have a maintainer run `npm stage approve` with 2FA.
+        # For scoped public packages, add `--access public` or set publishConfig.access="public".
+        run: npm publish

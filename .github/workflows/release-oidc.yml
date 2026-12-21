@@ -1,0 +1,56 @@
+name: Release (npm OIDC)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish to npm via OIDC Trusted Publishing
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js (Node 24 includes npm >= 11.5.1 for OIDC)
+        # Short SHA 8fccf15 confirmed on GitHub Releases; verify before prod with:
+        # git ls-remote <GITHUB>/actions/setup-node refs/tags/v7.2.0 refs/tags/v7.2.0^{}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Run tests
+        run: npm test
+
+      - name: Pack tarball for provenance attestation
+        id: pack
+        run: |
+          TARBALL=$(npm pack --silent)
+          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.pack.outputs.tarball }}
+
+      # Note: OpenSSF Scorecard Signed-Releases 10/10 currently checks the latest 5
+      # GitHub Release assets for *.intoto.jsonl (not only GitHub Attestations API).
+      # slsa-framework/slsa-github-generator was archived on 2026-12-02; if targeting
+      # 10/10, use slsa-framework/actions (attest_actions.yml) to attach .intoto.jsonl.
+
+      - name: Publish package with npm OIDC provenance (no NPM_TOKEN required)
+        # Prerequisite: configure npmjs.com Trusted Publisher matching this exact
+        # workflow filename (release-oidc.yml) and environment (npm-publish).
+        # First publish must occur within 2 days of Trusted Publisher setup.
+        run: npm publish --provenance --access public

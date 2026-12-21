@@ -1,0 +1,317 @@
+name: DSH Advisory CI Checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      dsh_archetype:
+        description: "DSH plugin archetype override"
+        required: false
+        default: "runtime-plugin"
+        type: choice
+        options:
+          - runtime-plugin
+          - domain-checker
+          - skill-only
+          - cli-or-lib
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+concurrency:
+  group: ci-advisory-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DSH_ARCHETYPE: ${{ inputs.dsh_archetype || vars.DSH_ARCHETYPE || 'runtime-plugin' }}
+
+jobs:
+  # ① dsh-standards 分层检查（advisory 渐进模式）
+  dsh-standards:
+    name: "DSH Standards (${{ env.DSH_ARCHETYPE }})"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Run stratified DSH standards check
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const archetype = process.env.DSH_ARCHETYPE || 'runtime-plugin';
+          const allowedArchetypes = new Set([
+            'runtime-plugin',
+            'domain-checker',
+            'skill-only',
+            'cli-or-lib',
+          ]);
+
+          const findings = [];
+          const warn = (msg) => findings.push(`[WARN] ${msg}`);
+          const fail = (msg) => findings.push(`[FAIL] ${msg}`);
+          const exists = (p) => fs.existsSync(path.resolve(p));
+
+          if (!allowedArchetypes.has(archetype)) {
+            fail(`Invalid DSH_ARCHETYPE="${archetype}". Allowed: ${[...allowedArchetypes].join(', ')}`);
+          }
+
+          if (!exists('package.json')) {
+            fail('Missing package.json at repository root.');
+          } else {
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const desc = typeof pkg.description === 'string' ? pkg.description : '';
+
+            if (!desc || desc.length > 280) {
+              warn(`package.json description length should be 1..280 chars (got ${desc.length}).`);
+            }
+            if (!Array.isArray(pkg.files) || pkg.files.length === 0) {
+              warn('Missing explicit "files" allowlist in package.json.');
+            }
+            if (!pkg.repository || !pkg.homepage) {
+              warn('Missing "repository" or "homepage" field in package.json.');
+            }
+
+            if (archetype === 'runtime-plugin' || archetype === 'domain-checker') {
+              if (!pkg.engines || !pkg.engines.dsh) {
+                fail(`Archetype "${archetype}" requires engines.dsh range.`);
+              }
+              if (!pkg.dsh || !pkg.dsh.bundle) {
+                fail(`Archetype "${archetype}" requires dsh.bundle metadata.`);
+              }
+              if (!exists('locale/en.json') || !exists('locale/zh.json')) {
+                warn(`Archetype "${archetype}" should provide locale/en.json and locale/zh.json.`);
+              }
+            }
+
+            if (archetype === 'skill-only') {
+              if (!exists('SKILL.md')) {
+                fail('Archetype "skill-only" requires SKILL.md at repository root.');
+              }
+            }
+
+            if (archetype === 'cli-or-lib') {
+              if (!pkg.exports && !pkg.main && !pkg.bin) {
+                fail('Archetype "cli-or-lib" requires "exports", "main", or "bin".');
+              }
+            }
+          }
+
+          console.log(`DSH standards check finished for archetype="${archetype}".`);
+          for (const item of findings) {
+            console.log(item);
+          }
+
+          if (findings.some((x) => x.startsWith('[FAIL]'))) {
+            console.log('::warning::DSH standards advisory check reported findings.');
+            process.exitCode = 1;
+          }
+          EOF
+
+  # ② npm pack --dry-run --json 包净度门禁
+  package-hygiene:
+    name: "Package Hygiene (npm pack --dry-run)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dependencies (if lockfile present)
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci
+
+      - name: Build package (if script exists)
+        run: npm run build --if-present
+
+      - name: Verify tarball cleanliness and size limits
+        env:
+          MAX_TARBALL_BYTES: "5242880"     # 5 MiB compressed
+          MAX_UNPACKED_BYTES: "20971520"   # 20 MiB unpacked
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process');
+
+          // Use --ignore-scripts so lifecycle scripts cannot pollute stdout JSON.
+          const raw = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed) || parsed.length === 0) {
+            throw new Error('Unexpected npm pack --dry-run --json output.');
+          }
+
+          const packInfo = parsed[0];
+          const maxTarball = Number(process.env.MAX_TARBALL_BYTES);
+          const maxUnpacked = Number(process.env.MAX_UNPACKED_BYTES);
+
+          const forbiddenRules = [
+            { label: '.tmp/ directory', test: (p) => /(^|\/)\.tmp(\/|$)/.test(p) },
+            { label: '_scratch/ directory', test: (p) => /(^|\/)_scratch(\/|$)/.test(p) },
+            { label: 'SUMMARY.md', test: (p) => /(^|\/)SUMMARY\.md$/i.test(p) },
+            { label: 'RELEASE-HANDOFF.md', test: (p) => /(^|\/)RELEASE-HANDOFF\.md$/i.test(p) },
+            { label: '.env* file', test: (p) => /(^|\/)\.env(\.|$)/i.test(p) },
+            { label: '.git/ directory', test: (p) => /(^|\/)\.git(\/|$)/.test(p) },
+            { label: '*.vsix artifact', test: (p) => /\.vsix$/i.test(p) },
+            { label: '*.pem / *.key secret', test: (p) => /\.(pem|key)$/i.test(p) },
+          ];
+
+          const violations = [];
+          for (const entry of packInfo.files || []) {
+            const rel = String(entry.path || '').replaceAll('\\', '/');
+            for (const rule of forbiddenRules) {
+              if (rule.test(rel)) {
+                violations.push(`Forbidden file (${rule.label}): ${rel}`);
+              }
+            }
+          }
+
+          if (typeof packInfo.size === 'number' && packInfo.size > maxTarball) {
+            violations.push(`Tarball size ${packInfo.size} bytes exceeds limit ${maxTarball} bytes.`);
+          }
+          if (typeof packInfo.unpackedSize === 'number' && packInfo.unpackedSize > maxUnpacked) {
+            violations.push(`Unpacked size ${packInfo.unpackedSize} bytes exceeds limit ${maxUnpacked} bytes.`);
+          }
+
+          console.log(
+            `Pack summary: ${packInfo.name}@${packInfo.version}, files=${(packInfo.files || []).length}, ` +
+            `size=${packInfo.size}B, unpacked=${packInfo.unpackedSize}B`
+          );
+
+          if (violations.length > 0) {
+            for (const v of violations) {
+              console.error(`::error::${v}`);
+            }
+            process.exit(1);
+          }
+          EOF
+
+  # ③ OSV-Scanner：PR 差异扫描 与 push/manual 全量扫描分流
+  osv-scanner-pr:
+    name: "OSV-Scanner (PR Diff)"
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.8.0
+    with:
+      upload-sarif: true
+      fail-on-vuln: false
+
+  osv-scanner-full:
+    name: "OSV-Scanner (Full Scan)"
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.0
+    with:
+      upload-sarif: true
+      fail-on-vuln: false
+
+  # ④ 静态安全快检
+  static-security-check:
+    name: "Static Security Quick Check"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Scan for DSH auth and SKILL.md antipatterns
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const skipDirs = new Set(['node_modules', '.git', 'dist', 'build', '.tmp', '_scratch', 'coverage']);
+          const codeExts = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.jsx', '.tsx']);
+          const files = [];
+
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              if (skipDirs.has(entry.name)) continue;
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                walk(full);
+              } else if (entry.isFile()) {
+                files.push(full);
+              }
+            }
+          }
+
+          walk(process.cwd());
+
+          const findings = [];
+          const destructureRe = /\b(?:const|let|var)\s*\{[^}]*\b(?:requestRejection|admit)\b[^}]*\}\s*=/g;
+          const webRegisterRe = /\bwebServer\s*\.\s*register\s*\(/g;
+          const pipeToShellRe = /\b(?:curl|wget)\b[^|\n\r]*\|\s*(?:sudo\s+)?(?:ba)?sh\b/gi;
+
+          for (const file of files) {
+            const rel = path.relative(process.cwd(), file).replaceAll('\\', '/');
+            const ext = path.extname(file);
+            const base = path.basename(file);
+
+            if (codeExts.has(ext)) {
+              const content = fs.readFileSync(file, 'utf8');
+
+              if (destructureRe.test(content)) {
+                findings.push(`${rel}: forbidden "{ requestRejection / admit }" destructuring; invoke ctx.connection.admit() or requestRejection() as a method.`);
+              }
+              destructureRe.lastIndex = 0;
+
+              if (
+                webRegisterRe.test(content) &&
+                /auth\s*:\s*['"]anonymous['"]/.test(content) &&
+                !/token|signature|hmac|verify/i.test(content)
+              ) {
+                findings.push(`${rel}: webServer.register() with auth:'anonymous' lacks visible token/signature verification.`);
+              }
+              webRegisterRe.lastIndex = 0;
+            }
+
+            if (base.toUpperCase() === 'SKILL.MD') {
+              const md = fs.readFileSync(file, 'utf8');
+              if (pipeToShellRe.test(md)) {
+                findings.push(`${rel}: dangerous "curl/wget | sh/bash" command pattern detected.`);
+              }
+              pipeToShellRe.lastIndex = 0;
+            }
+          }
+
+          if (findings.length > 0) {
+            for (const f of findings) {
+              console.error(`::error::${f}`);
+            }
+            process.exit(1);
+          }
+
+          console.log(`Static security check passed across ${files.length} files.`);
+          EOF
