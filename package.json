@@ -1,6 +1,6 @@
 {
   "name": "dsh-readiness-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read-only readiness and release audit toolkit for DeepSeek Harness plugin portfolios: portfolio audit, preflight, npm sync, manifest fixes and OIDC template rollout.",
   "type": "module",
   "main": "./src/cli.mjs",

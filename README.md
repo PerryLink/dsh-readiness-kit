@@ -70,7 +70,7 @@ npx dsh-readiness-kit sync-templates --repos-dir ./repos --owner PerryLink --app
 - `fix-manifests` skips known frozen/retired repositories by default and derives GitHub URLs for `--owner PerryLink` unless another owner is passed.
 - Report bodies and console messages are currently Chinese-first; the CLI and this README are English.
 
-## Status (0.1.0)
+## Status (0.1.1)
 
 Extracted from the internal `market-readiness` scripts. Included: portfolio audit, preflight, npm sync, manifest fixer and template rollout. One-off internal scripts (batch commit/tag, awesome-dsh-plugin PR YAML batches, cleanup helpers) are not part of 0.1.0.
 
