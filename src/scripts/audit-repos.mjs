@@ -538,8 +538,8 @@ function checkEnginesDsh(archetype, lifecycle, pkg) {
   }
 
   if (/<\s*0\.3\.0(?:-(?!rc)\w+|\b)/i.test(raw) || /<\s*0\.3\.0-0\b/.test(raw)) {
-    if (/<\s*0\.3\.0(?!\d|-rc)/.test(raw) && !/>=\s*0\.3\.0/.test(raw) && !/<\s*0\.4\.0/.test(raw)) {
-      issues.push(`仍锁在 <0.3.0，未覆盖 0.3.0 正式版/后续 RC (${raw})`);
+    if (/<\s*0\.3\.0(?!\d|-rc)/.test(raw) && !/>=\s*0\.3\.0/.test(raw) && !/<\s*0\.[45]\.0/.test(raw)) {
+      issues.push(`仍锁在 <0.3.0，未覆盖 0.3.0/0.4.0 正式版与 RC (${raw})`);
       if (status === 'PASS') status = 'WARN';
     }
   }

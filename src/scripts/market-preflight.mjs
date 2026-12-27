@@ -91,7 +91,7 @@ export function auditPluginDir(dir) {
   }
 
   if (!pkg.engines?.dsh) {
-    add('warn', 'ENGINES_DSH_MISSING', 'Missing engines.dsh (recommended explicit >=0.3.0-rc.4 <0.4.0-0)');
+    add('warn', 'ENGINES_DSH_MISSING', 'Missing engines.dsh (recommended explicit >=0.3.0-rc.4 <0.5.0-0)');
   }
 
   // 2. AEO description & 300-char Creator-mode truncation check

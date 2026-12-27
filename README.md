@@ -1,95 +1,71 @@
 # dsh-readiness-kit
 
-Read-only readiness and release audit toolkit for a portfolio of DeepSeek Harness (DSH) plugin repositories. It packages the maintainer-side checks behind the PerryLink `market-readiness` scripts: portfolio audit, Format 1 preflight, local-to-npm reconciliation, mechanical manifest fixes and OpenSSF/OIDC template rollout.
+[![npm version](https://img.shields.io/npm/v/dsh-readiness-kit?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-readiness-kit)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
+[![dshfind downloads](https://dshfind.com/api/badge/PerryLink/dsh-readiness-kit?metric=downloads)](https://dshfind.com/plugins/PerryLink/dsh-readiness-kit?ref=badge)
 
-> Community tool, not affiliated with DeepSeek.
+[简体中文](README.md) · [English](README-en.md)
 
-## What it is — and what it is not
+**Read-only readiness and release audit toolkit for DeepSeek Harness plugin portfolios: portfolio audit, preflight, npm sync, manifest fixes and OIDC template rollout.**
 
-- It is a maintainer-side CLI for auditing and releasing many DSH plugin repositories at once.
-- It is not a DSH plugin and is not installed with `dsh plugin add`.
-- It overlaps in scope with, but is not a replacement for:
-  - `dshdev` — single-plugin author CLI (preflight / scaffold / clinic / score / codemod);
-  - `dsh-check-action` — CI gate for one plugin repository;
-  - `dsh-kit` — market index and installation-pack toolkit for the PerryLink roster;
-  - third-party `dsh-audit` / `dsh-audit-kit` — ecosystem-wide plugin health scanners.
+<!-- automd:compat -->
+> 兼容性：DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25` · 协议 `Apache-2.0`
+<!-- /automd:compat -->
 
-  This kit focuses on portfolio-level compliance, version reconciliation and release-template operations.
+> 社区插件，由 PerryLink 维护（与 DeepSeek 官方无关）。完整英文技术文档见 [README-en.md](README-en.md)。
 
-## Commands
+## 快速上手
 
-| Command | What it does | Read-only |
-| :--- | :--- | :--- |
+1. 在 DSH profile 中安装插件：
+
+```bash
+dsh plugin --profile <name> add dsh-readiness-kit
+```
+
+2. 确认插件已挂载：
+
+```bash
+# macOS / Linux
+dsh --profile <name> --dump-config | grep -A4 'dsh-readiness-kit'
+# Windows PowerShell
+dsh --profile <name> --dump-config | Select-String 'dsh-readiness-kit' -Context 0,4
+```
+
+3. 卸载命令：
+
+```bash
+dsh plugin --profile <name> remove dsh-readiness-kit
+```
+
+### 装完后第一句试试
+
+> 使用 dsh-readiness-kit 对当前工作区执行一次快速检查并输出结构化摘要。
+
+### 从 DSH Desktop 市场安装
+
+所有 PerryLink 插件均可在 DSH Desktop 内置市场中浏览：**市场 → 来源 → 添加来源 → 粘贴** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ 选中**。安装仍需通过市场的 npm 身份校验与你的确认。
+
+## 命令与工具
+
+| 工具名 | 权限/风险 | 用途 |
+| --- | --- | --- |
 | `audit` | Scan every repository under `--repos-dir` and write `portfolio-audit-report.md` + `portfolio-audit-ledger.csv` | yes |
 | `preflight` | Format 1 + 2026 supply-chain preflight for one or more plugin directories, or the built-in PerryLink flagship list (`--all-flagships`) | yes |
 | `npm-sync` | Compare local package versions against the npm registry and write `npm-sync-report.csv` + `.md` | yes (network read) |
 | `fix-manifests` | Mechanical `package.json` fixes (`engines.dsh`, `homepage`/`bugs`, junk `files` entries, duplicate peer ranges) | dry-run by default; `--apply` writes |
 | `sync-templates` | Roll out `SECURITY.md`, `.github/dependabot.yml` and `.github/workflows/release-oidc.yml` from the bundled templates | dry-run by default; `--apply` writes |
 
-Run `dsh-readiness-kit <command> --help` for command-specific options.
+## 安全边界与兼容性
 
-## Requirements
+- **声明权限**：`tools:register`
+- **本地优先与零遥测**：插件在本地 DeepSeek Harness 运行时执行，不向 PerryLink 发送任何遥测数据。
+- **兼容性**：DeepSeek Harness `>=0.4.0-rc.1 <0.5.0-0`、Node.js `>=24.9.0 <25`。
 
-Node.js `>=24.9.0 <25`. No runtime dependencies.
+## 开发与许可证
 
-## Quick start
-
-```sh
-# 1. Audit a portfolio of repositories
-npx dsh-readiness-kit audit --repos-dir ./repos --out-dir ./readiness-reports
-
-# 2. Preflight one plugin, or the built-in flagship list
-npx dsh-readiness-kit preflight ./repos/dsh-fast
-npx dsh-readiness-kit preflight --all-flagships --repos-dir ./repos
-
-# 3. Reconcile local versions against npm
-npx dsh-readiness-kit npm-sync --repos-dir ./repos --out-dir ./readiness-reports
-
-# 4. Dry-run mechanical manifest fixes, then apply
-npx dsh-readiness-kit fix-manifests --root ./repos --owner PerryLink
-npx dsh-readiness-kit fix-manifests --root ./repos --owner PerryLink --apply
-
-# 5. Dry-run template rollout, then apply
-npx dsh-readiness-kit sync-templates --repos-dir ./repos --owner PerryLink
-npx dsh-readiness-kit sync-templates --repos-dir ./repos --owner PerryLink --apply
+```bash
+pnpm install
+pnpm test
 ```
 
-## sync-templates
-
-- Default scope: immediate subdirectories whose `package.json` declares `dsh.bundle.patch`.
-- `--repos a,b,c` selects repositories explicitly.
-- Placeholders `{{OWNER}}`, `{{REPO}}` and `{{PACKAGE_NAME}}` are filled from each repository's `package.json`; `--owner` is the fallback when `repository.url` is not a GitHub URL.
-- `--setup-node-sha <40-hex>` overrides the pinned `actions/setup-node` commit SHA in the generated `release-oidc.yml`.
-- `release-oidc.yml` is skipped when the repository already has `.github/workflows/release.yml` or `publish.yml`, unless `--force` is passed.
-- Existing destination files are skipped unless `--force` is passed.
-- No file is written without `--apply`.
-
-## Built-in PerryLink defaults
-
-- `preflight --all-flagships` uses the built-in 24-repository flagship list (see `src/scripts/market-preflight.mjs`).
-- `fix-manifests` skips known frozen/retired repositories by default and derives GitHub URLs for `--owner PerryLink` unless another owner is passed.
-- Report bodies and console messages are currently Chinese-first; the CLI and this README are English.
-
-## Status (0.1.1)
-
-Extracted from the internal `market-readiness` scripts. Included: portfolio audit, preflight, npm sync, manifest fixer and template rollout. One-off internal scripts (batch commit/tag, awesome-dsh-plugin PR YAML batches, cleanup helpers) are not part of 0.1.0.
-
-## Templates
-
-`templates/` contains the files synced by `sync-templates` plus two optional workflows:
-
-- `SECURITY.md`
-- `dependabot.yml`
-- `release-oidc.yml` (tag-triggered npm publish via OIDC Trusted Publishing)
-- `ci-advisory-check.yml`
-- `npm-trusted-publish.yml`
-
-## Verification
-
-```sh
-node --test tests/*.test.mjs
-```
-
-## License
-
-Apache-2.0
+基于 Apache-2.0 许可证发布。

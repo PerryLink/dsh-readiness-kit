@@ -3,7 +3,7 @@
  * batch-fix-manifests.mjs
  *
  * 零依赖批量修复 DSH 插件仓库 package.json 的机械合规项：
- * 1. engines.dsh: 将 `<0.4.0`（未带 `-0`）修复为 `<0.4.0-0`，避免 includePrerelease:true 放行 0.4.0-alpha/rc
+ * 1. engines.dsh: 将 `<0.4.0` / `<0.5.0`（未带 `-0`）修复为 `<0.4.0-0` / `<0.5.0-0`，避免 includePrerelease:true 放行下一大版本预发布
  * 2. homepage / bugs: auto-fill when repository.url points at github.com/<owner>/<repo>
  * 3. files: 剔除误打包的内部草稿文件（SUMMARY.md / RELEASE-HANDOFF.md / release-handoff / _scratch / .tmp）
  * 4. dsh.dshWorkshop: 若 dsh 对象内误嵌套了过时 dshWorkshop 且顶层已存在 dshWorkshop，自动清除
@@ -99,8 +99,8 @@ function dedupeOrBranches(rangeStr) {
 
 function fixEnginesDsh(val) {
   if (typeof val !== 'string') return val;
-  // 把所有 `<0.4.0` 且后面不是 `-` 的改为 `<0.4.0-0`
-  let next = val.replace(/<0\.4\.0(?![-\d.])/g, '<0.4.0-0');
+  // 把所有 `<0.4.0` / `<0.5.0` 且后面不是 `-` 的改为 `<0.4.0-0` / `<0.5.0-0`
+  let next = val.replace(/<(0\.[45]\.0)(?![-\d.])/g, '<$1-0');
   next = dedupeOrBranches(next);
   return next;
 }

@@ -18,7 +18,8 @@
     "README.md",
     "SECURITY.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "README-en.md"
   ],
   "engines": {
     "node": ">=24.9.0 <25"
