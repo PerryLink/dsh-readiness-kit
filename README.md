@@ -9,7 +9,7 @@
 **Read-only readiness and release audit toolkit for DeepSeek Harness plugin portfolios: portfolio audit, preflight, npm sync, manifest fixes and OIDC template rollout.**
 
 <!-- automd:compat -->
-> 兼容性：DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25` · 协议 `Apache-2.0`
+> 兼容性：DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25 || >=26.13.1` · 协议 `Apache-2.0`
 <!-- /automd:compat -->
 
 > 社区插件，由 PerryLink 维护（与 DeepSeek 官方无关）。完整英文技术文档见 [README-en.md](README-en.md)。
@@ -59,7 +59,7 @@ dsh plugin --profile <name> remove dsh-readiness-kit
 
 - **声明权限**：`tools:register`
 - **本地优先与零遥测**：插件在本地 DeepSeek Harness 运行时执行，不向 PerryLink 发送任何遥测数据。
-- **兼容性**：DeepSeek Harness `>=0.4.0-rc.1 <0.5.0-0`、Node.js `>=24.9.0 <25`。
+- **兼容性**：DeepSeek Harness `>=0.4.0-rc.1 <0.5.0-0`、Node.js `>=24.9.0 <25 || >=26.13.1`。
 
 ## 开发与许可证
 

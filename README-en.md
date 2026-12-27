@@ -32,7 +32,7 @@ Run `dsh-readiness-kit <command> --help` for command-specific options.
 
 ## Requirements
 
-Node.js `>=24.9.0 <25`. No runtime dependencies.
+Node.js `>=24.9.0 <25 || >=26.13.1`. No runtime dependencies.
 
 ## Quick start
 
