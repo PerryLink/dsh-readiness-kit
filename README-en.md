@@ -13,7 +13,7 @@ Read-only readiness and release audit toolkit for a portfolio of DeepSeek Harnes
 - It overlaps in scope with, but is not a replacement for:
   - `dshdev` — single-plugin author CLI (preflight / scaffold / clinic / score / codemod);
   - `dsh-check-action` — CI gate for one plugin repository;
-  - `dsh-kit` — market index and installation-pack toolkit for the PerryLink roster;
+  - `perrylink-dsh-kit` — market index and installation-pack toolkit for the PerryLink roster;
   - third-party `dsh-audit` / `dsh-audit-kit` — ecosystem-wide plugin health scanners.
 
   This kit focuses on portfolio-level compliance, version reconciliation and release-template operations.
