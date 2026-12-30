@@ -91,7 +91,12 @@ export function auditPluginDir(dir) {
   }
 
   if (!pkg.engines?.dsh) {
-    add('warn', 'ENGINES_DSH_MISSING', 'Missing engines.dsh (recommended explicit >=0.3.0-rc.4 <0.5.0-0)');
+    add('warn', 'ENGINES_DSH_MISSING', 'Missing engines.dsh (recommended explicit >=0.4.0-rc.1 <0.5.0-0)');
+  }
+  if (!pkg.engines?.node) {
+    add('warn', 'ENGINES_NODE_MISSING', 'Missing engines.node (recommended ^24.22.3 || >=26.13.1 for DSH 0.4.1-alpha.1)');
+  } else if (/\^22\./.test(String(pkg.engines.node))) {
+    add('warn', 'ENGINES_NODE_LEGACY', `engines.node "${pkg.engines.node}" still advertises Node 22 (DSH 0.4.1-alpha.1 requires ^24.22.3 || >=26.13.1)`);
   }
 
   // 2. AEO description & 300-char Creator-mode truncation check

@@ -53,7 +53,7 @@ test('preflight passes a valid plugin and fails one without a bundle', () => {
       name: 'demo-plugin',
       version: '0.1.0',
       description: 'A deterministic demo plugin for tests.',
-      engines: { dsh: '>=0.3.0-rc.4 <0.4.0-0' },
+      engines: { node: '^24.22.3 || >=26.13.1', dsh: '>=0.3.0-rc.4 <0.4.0-0' },
       keywords: ['dsh', 'dsh-plugin', 'deepseek-harness', 'cli', 'preflight', 'test'],
       repository: { type: 'git', url: 'https://github.com/acme/demo-plugin' },
       homepage: 'https://github.com/acme/demo-plugin#readme',

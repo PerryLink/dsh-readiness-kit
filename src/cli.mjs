@@ -51,7 +51,7 @@ export async function runCli(argv = []) {
     return 2;
   }
   const scriptPath = path.join(ROOT, 'src', 'scripts', spec.script);
-  const result = spawnSync(process.execPath, [scriptPath, ...argv.slice(1)], { stdio: 'inherit' });
+  const result = spawnSync(process.execPath, [scriptPath, ...argv.slice(1)], { stdio: 'inherit', windowsHide: true });
   if (result.error) {
     console.error(result.error.message);
     return 1;
